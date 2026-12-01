@@ -5,7 +5,11 @@
 //     is -0.70% or worse: a sharp dislocation that usually snaps back.
 //   - EXIT (sell everything) on a trailing stop: when the close falls 0.35%
 //     below the highest close seen since entry, or on a hard stop of -0.50%
-//     from the entry close, whichever comes first.
+//     from the entry close, whichever comes first — or on a take profit of
+//     +1.50% from the entry close, which locks in a full bounce instead of
+//     trailing it all the way back down (tested: the dev window's bounces
+//     top out just above +1.50%, so a take profit there keeps the best
+//     part of every winning bounce).
 //   - No new entries in the last 45 bars of the window: a late entry would be
 //     flattened at the close before any bounce can pay for the ~26 bps
 //     round-trip cost (4 bps fee + 2 bps slippage + price impact).
@@ -32,6 +36,11 @@ const LOOKBACK_BARS = 15;
 const TRAIL_BPS = 35;
 // Hard stop: -0.50% from the entry close (safety net; the trail normally exits first).
 const STOP_BPS = 50;
+// Take profit: +1.50% from the entry close — lock in a full bounce instead
+// of trailing it all the way back down. Grade-local sweep on the dev window:
+// TP +1.00% -> +$16.41, TP +1.50% -> +$19.52, TP +1.75% -> +$15.47 (never
+// triggers; the bounces top out below +1.75%). +1.50% is the peak.
+const TAKE_BPS = 150;
 
 // Do not open a new position in the final 45 bars of the window.
 const NO_ENTER_LAST_BARS = 45;
@@ -65,7 +74,8 @@ await runBars({
       if (close > peakClose) peakClose = close;
       const downFromPeakBps = ((peakClose - close) * 10000) / peakClose;
       const downFromEntryBps = ((entryClose - close) * 10000) / entryClose;
-      if (downFromPeakBps >= TRAIL_BPS || downFromEntryBps >= STOP_BPS) {
+      const upFromEntryBps = ((close - entryClose) * 10000) / entryClose;
+      if (downFromPeakBps >= TRAIL_BPS || downFromEntryBps >= STOP_BPS || upFromEntryBps >= TAKE_BPS) {
         return [{ side: 'sell', symbol: SYMBOL, qty: pos.qty, max_slippage_bps: MAX_SLIPPAGE_BPS }];
       }
       return [];
